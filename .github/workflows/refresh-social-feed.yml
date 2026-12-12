@@ -1,0 +1,64 @@
+name: Refresh latest social posts
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-lpa-social
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the website
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: Check Meta connection
+        id: meta
+        shell: bash
+        env:
+          META_FB_PAGE_ID: ${{ secrets.META_FB_PAGE_ID }}
+          META_FB_PAGE_ACCESS_TOKEN: ${{ secrets.META_FB_PAGE_ACCESS_TOKEN }}
+          META_IG_USER_ID: ${{ secrets.META_IG_USER_ID }}
+          META_IG_ACCESS_TOKEN: ${{ secrets.META_IG_ACCESS_TOKEN }}
+        run: |
+          if [[ -z "$META_FB_PAGE_ID" || -z "$META_FB_PAGE_ACCESS_TOKEN" || -z "$META_IG_USER_ID" || -z "$META_IG_ACCESS_TOKEN" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Meta no está conectado todavía; se omitió la actualización." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Fetch latest public Facebook album and Instagram post
+        if: steps.meta.outputs.configured == 'true'
+        run: python scripts/update_social_feed.py
+        env:
+          META_GRAPH_VERSION: v27.0
+          META_FB_PAGE_ID: ${{ secrets.META_FB_PAGE_ID }}
+          META_FB_PAGE_ACCESS_TOKEN: ${{ secrets.META_FB_PAGE_ACCESS_TOKEN }}
+          META_IG_USER_ID: ${{ secrets.META_IG_USER_ID }}
+          META_IG_ACCESS_TOKEN: ${{ secrets.META_IG_ACCESS_TOKEN }}
+
+      - name: Publish changed social cards
+        if: steps.meta.outputs.configured == 'true'
+        run: |
+          git add social/latest.json
+          if git diff --cached --quiet; then
+            echo "No social card changes to publish."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Refresh latest public social posts"
+          git push
