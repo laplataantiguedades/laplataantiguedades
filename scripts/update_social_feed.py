@@ -117,10 +117,21 @@ def instagram_post():
 def main():
     # Fetch both channels before writing so a temporary API error never erases
     # the most recently published cards.
-    data = {
-        "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    public_data = {
         "facebook": facebook_album(),
         "instagram": instagram_post(),
+    }
+    if OUTPUT.exists():
+        try:
+            previous = json.loads(OUTPUT.read_text(encoding="utf-8"))
+            if previous.get("facebook") == public_data["facebook"] and previous.get("instagram") == public_data["instagram"]:
+                print("No new public social posts; leaving the published data unchanged.")
+                return
+        except (OSError, json.JSONDecodeError):
+            pass
+    data = {
+        "updatedAt": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        **public_data,
     }
     OUTPUT.parent.mkdir(parents=True, exist_ok=True)
     temporary = OUTPUT.with_suffix(".tmp")
