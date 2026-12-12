@@ -24,7 +24,24 @@ jobs:
         with:
           python-version: "3.x"
 
+      - name: Check Meta connection
+        id: meta
+        shell: bash
+        env:
+          META_FB_PAGE_ID: ${{ secrets.META_FB_PAGE_ID }}
+          META_FB_PAGE_ACCESS_TOKEN: ${{ secrets.META_FB_PAGE_ACCESS_TOKEN }}
+          META_IG_USER_ID: ${{ secrets.META_IG_USER_ID }}
+          META_IG_ACCESS_TOKEN: ${{ secrets.META_IG_ACCESS_TOKEN }}
+        run: |
+          if [[ -z "$META_FB_PAGE_ID" || -z "$META_FB_PAGE_ACCESS_TOKEN" || -z "$META_IG_USER_ID" || -z "$META_IG_ACCESS_TOKEN" ]]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Meta no está conectado todavía; se omitió la actualización." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Fetch latest public Facebook album and Instagram post
+        if: steps.meta.outputs.configured == 'true'
         run: python scripts/update_social_feed.py
         env:
           META_GRAPH_VERSION: v27.0
@@ -34,6 +51,7 @@ jobs:
           META_IG_ACCESS_TOKEN: ${{ secrets.META_IG_ACCESS_TOKEN }}
 
       - name: Publish changed social cards
+        if: steps.meta.outputs.configured == 'true'
         run: |
           git add social/latest.json
           if git diff --cached --quiet; then
